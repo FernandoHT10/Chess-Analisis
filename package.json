@@ -1,0 +1,11 @@
+{
+  "name": "analiza-por-link",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "calibrate": "node scripts/calibrate.mjs",
+    "compare": "node scripts/report.mjs"
+  },
+  "dependencies": { "chess.js": "1.4.0", "stockfish": "19.0.1" }
+}

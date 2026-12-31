@@ -1,0 +1,26 @@
+# Solo se publica la aplicación, los modelos y las pruebas sin datos de usuarios.
+# El historial, los informes, las muestras, la caché y los experimentos quedan locales.
+/*
+!/.gitignore
+!/.github/
+/.github/*
+!/.github/README.md
+!/package.json
+!/package-lock.json
+!/index.html
+!/server.js
+!/style.css
+!/config.js
+!/lib/
+/lib/*
+!/lib/*.js
+!/assets/
+/assets/*
+!/assets/pieces/
+/assets/pieces/*
+!/assets/pieces/*.svg
+!/assets/pieces/COPYING.txt
+!/test/
+/test/*
+!/test/analysis.test.js
+!/test/tcn.test.js

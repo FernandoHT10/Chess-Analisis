@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Revisión de Partidas de Ajedrez</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/assets/pieces/wN.svg">
+  <script type="importmap">{"imports":{"chess.js":"/chess.js"}}</script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <span class="logo"><img src="/assets/pieces/bN.svg" alt=""></span>
+      <h1>Revisión de partidas</h1>
+      <button id="toggle-pgn" type="button" aria-expanded="false" aria-controls="pgn-box"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4"/></svg> Pegar PGN</button>
+    </header>
+
+    <section class="controls-card">
+      <div class="input-row">
+        <label>Enlace de la partida<input id="url" type="url" placeholder="Chess.com o Lichess" autocomplete="off"></label>
+        <label>Motor<select id="mode"></select></label>
+        <label><span id="threads-label">Hilos</span><select id="threads"></select></label>
+        <button id="go" class="primary" type="button"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 19h18M5 14l5-5 4 4 6-8m-5 0h5v5"/></svg>Analizar</button>
+        <button id="cancel" class="danger" type="button" hidden>Cancelar</button>
+      </div>
+      <div class="cache-row">
+        <label class="cache-opt"><input type="checkbox" id="bypass-cache">Recalcular sin caché (esta partida)</label>
+        <span id="engine-spec" class="engine-spec"></span>
+      </div>
+
+      <div id="engine-notice" class="banner info"></div>
+      <div id="status-banner" role="status" class="banner"></div>
+
+      <div id="progress-wrap" class="progress-wrap">
+        <div id="dl-progress-item" class="progress-item" hidden>
+          <div class="progress-label">
+            <span id="dl-label">Descargando motor Stockfish 19…</span>
+            <span id="dl-pct">0%</span>
+          </div>
+          <div class="progress-bar"><div id="dl-fill" class="progress-fill dl"></div></div>
+        </div>
+        <div id="an-progress-item" class="progress-item" hidden>
+          <div class="progress-label">
+            <span id="an-label">Analizando…</span>
+            <span id="an-pct">0%</span>
+          </div>
+          <div class="progress-bar"><div id="an-fill" class="progress-fill"></div></div>
+        </div>
+      </div>
+
+      <div id="pgn-box" class="pgn-box">
+        <textarea id="pgn-input" aria-label="Partida en formato PGN" placeholder="Pega aquí el texto PGN de la partida como respaldo…"></textarea>
+        <button id="analyze-pgn" class="primary" type="button">Analizar PGN</button>
+      </div>
+    </section>
+
+    <main id="main" class="preview">
+      <section class="board-panel">
+        <div class="player-strip">
+          <div class="player" id="top-player"></div>
+          <label class="hint"><input type="checkbox" id="arrow" checked>Mostrar flecha</label>
+        </div>
+        <div class="board-area">
+          <div class="eval-bar" title="Evaluación de las blancas">
+            <div class="eval-bar-white" id="eval-bar-white" style="height:50%"></div>
+            <div class="eval-bar-text" id="eval-bar-text" style="bottom:4px;color:#111">50%</div>
+          </div>
+          <div class="board-wrapper">
+            <div id="board" role="img"></div>
+            <svg id="arrow-layer" viewBox="0 0 800 800" preserveAspectRatio="none">
+              <defs>
+                <marker id="arrowhead-best" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
+                  <polygon points="0 0, 4 2, 0 4" fill="rgba(11, 159, 115, 0.9)" />
+                </marker>
+              </defs>
+              <g id="arrows-g"></g>
+            </svg>
+          </div>
+        </div>
+        <div class="player-strip">
+          <div class="player" id="bottom-player"></div>
+          <div id="current-tag"></div>
+        </div>
+
+        <div class="nav-controls">
+          <button id="first" title="Inicio (Inicio)" aria-label="Primera posición"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 5v14m13-14-8 7 8 7"/></svg></button>
+          <button id="prev" title="Anterior (←)" aria-label="Jugada anterior"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+          <span id="counter"></span>
+          <button id="next" title="Siguiente (→)" aria-label="Jugada siguiente"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button id="last" title="Final (Fin)" aria-label="Última posición"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M19 5v14M6 5l8 7-8 7"/></svg></button>
+          <button id="flip" title="Girar tablero (F)" aria-label="Girar tablero"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-3L3 10m0-6v6h6M4 14a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/></svg></button>
+        </div>
+        <div class="move-comment card" aria-live="polite" id="move-comment"></div>
+      </section>
+
+      <section class="side-panel">
+        <div id="welcome" class="card">
+          <div class="eyebrow">STOCKFISH 19</div>
+          <h2>Explora tu partida</h2>
+          <p>Pega el enlace de una partida terminada o importa su PGN para ver la precisión de cada jugador y repasar los momentos clave.</p>
+          <div class="sample">
+            <div><strong>Mate de Légal</strong><small>Partida de ejemplo · 7 jugadas</small></div>
+            <button id="example"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 4v16l12-8z"/></svg>Probar</button>
+          </div>
+        </div>
+        <div class="card chart-card">
+          <h2><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 15h4l4-11 4 16 4-11 2 6h2"/></svg>Evaluación <small id="timing"></small></h2>
+          <div class="chart-wrap" id="eval-chart" title="Haz clic para saltar a una jugada"></div>
+        </div>
+        <div class="card review">
+          <div class="tabs" role="group" aria-label="Vista de la partida">
+            <button aria-controls="summary" aria-pressed="true">Resumen</button>
+            <button aria-controls="moves-list" aria-pressed="false">Jugadas</button>
+            <button aria-controls="phases-grid" aria-pressed="false">Fases</button>
+          </div>
+          <div id="summary">
+            <table id="summary-table"></table>
+            <div id="accuracy-note"></div>
+          </div>
+          <div class="time-note" id="time-note" hidden></div>
+          <div class="moves-list" id="moves-list" hidden></div>
+          <div class="phases-grid" id="phases-grid" hidden></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { reviewPosition, numberedMove, moveNumber, formatTime } from '/lib/moves.js';
+    import { Chess, DEFAULT_POSITION } from 'chess.js';
+    import { createSearch, positionCommands, terminalEval, withAlternative } from '/lib/uci.js';
+    import { ANALYSIS_CONFIG } from '/config.js';
+    import {
+      computeAccuracy,
+      estimatePlayerRating,
+      analyzeGameMoves,
+      evaluatePhases,
+      selectMultiPV2Candidates
+    } from '/lib/analysis.js';
+    import {
+      makeEvalCacheKey,
+      normalizeEvalCacheMeta,
+      getCachedEval,
+      putCachedEval
+    } from '/lib/eval-cache.js';
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+    const hwCores = Math.max(1, navigator.hardwareConcurrency || 4);
+    const modeSel = $('mode');
+    for (const [key, cfg] of Object.entries(ANALYSIS_CONFIG.engine.modes)) {
+      const el = document.createElement('option');
+      el.value = key;
+      el.textContent = cfg.label;
+      if (key === ANALYSIS_CONFIG.engine.defaultMode) el.selected = true;
+      modeSel.appendChild(el);
+    }
+
+    const threadsSel = $('threads');
+    function updateEngineSpecLabel() {
+      const cfg = chooseEngineConfig(modeSel.value, Number(threadsSel.value) || 1, false);
+      $('threads-label').textContent = cfg.mode === 'fast' ? 'Motores' : 'Hilos';
+      $('engine-spec').textContent = cfg.mode === 'fast'
+        ? `${cfg.name} (red Lite) · ${cfg.workerCount} ${cfg.workerCount === 1 ? 'worker' : 'workers'} × 1 hilo/motor · ${(cfg.nodes / 1e6).toFixed(1).replace('.', ',')} M nodos`
+        : `${cfg.name} (red ${cfg.network === 'full' ? 'completa' : 'Lite'}) · 1 motor × ${cfg.threadsPerWorker} ${cfg.threadsPerWorker === 1 ? 'hilo real' : 'hilos reales'} · ${(cfg.nodes / 1e6).toFixed(1).replace('.', ',')} M nodos`;
+    }
+    function populateThreads(modeKey) {
+      const maxSelectable = modeKey === 'fast' ? ANALYSIS_CONFIG.engine.modes.fast.maxWorkers : Math.max(hwCores, 8);
+      const recommended = modeKey === 'fast'
+        ? Math.min(ANALYSIS_CONFIG.engine.modes.fast.maxWorkers, Math.max(1, hwCores - 1))
+        : Math.max(1, hwCores - 1);
+      threadsSel.innerHTML = '';
+      for (let n = 1; n <= maxSelectable; n++) {
+        const el = document.createElement('option');
+        el.value = String(n);
+        el.textContent = modeKey === 'fast'
+          ? `${n} ${n === 1 ? 'worker' : 'workers'}`
+          : `${n} ${n === 1 ? 'hilo' : 'hilos'}`;
+        if (n === recommended) el.selected = true;
+        threadsSel.appendChild(el);
+      }
+      updateEngineSpecLabel();
+    }
+    populateThreads(modeSel.value);
+    modeSel.onchange = () => {
+      populateThreads(modeSel.value);
+      destroyWorkers();
+    };
+    threadsSel.onchange = () => {
+      updateEngineSpecLabel();
+      destroyWorkers();
+    };
+
+
+    function renderPieceSvg(p) {
+      const key = p.toUpperCase();
+      const color = p === key ? 'w' : 'b';
+      return `<img alt="" draggable="false" class="piece-svg" src="/assets/pieces/${color}${key}.svg">`;
+    }
+
+    const TAG_SYMBOLS = {
+      Brillante: '!!', Astuta: '!?', Libro: '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>',
+      Forzada: '→',
+      Genial: '!',
+      Mejor: '★',
+      Excelente: '✓',
+      Bueno: '•',
+      Imprecisión: '?!',
+      Error: '?',
+      Omisión: '×',
+      'Error grave': '??'
+    };
+
+    const TAG_COLORS = {
+      Brillante: '#39e1d1', Astuta: '#cf9eff', Libro: '#e3ba84',
+      Forzada: '#c2bdb3',
+      Genial: '#79b9ff',
+      Mejor: '#8fd866',
+      Excelente: '#b7db96',
+      Bueno: '#a8beb5',
+      Imprecisión: '#ffcf5f',
+      Error: '#ffa059',
+      Omisión: '#ff928c',
+      'Error grave': '#ff6570'
+    };
+
+    let workerPool = [];
+    let activeEngineConfig = null;
+    let aborted = false;
+    let game = null;
+    let evals = [];
+    let analyzedMoves = [];
+    let cur = 0;
+    let flipped = false;
+
+    function destroyWorkers() {
+      for (const w of workerPool) {
+        w.cancelSearch?.();
+        try { w.terminate(); } catch {}
+      }
+      workerPool = [];
+      activeEngineConfig = null;
+    }
+
+    function setBanner(id, type, msg) {
+      const el = $(id);
+      if (!msg) {
+        el.className = 'banner';
+        el.textContent = '';
+        return;
+      }
+      el.className = `banner show ${type}`;
+      el.textContent = msg;
+    }
+
+    function chooseEngineConfig(modeKey, requestedThreads, forceLite = false) {
+      const isolated = Boolean(window.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined');
+      const lowMem = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 1;
+
+      if (modeKey === 'fast') {
+        const workers = Math.min(ANALYSIS_CONFIG.engine.modes.fast.maxWorkers, Math.max(1, requestedThreads));
+        return {
+          mode: 'fast',
+          engineVersion: 'stockfish-19',
+          name: ANALYSIS_CONFIG.engine.modes.fast.flavor,
+          network: 'lite',
+          workerCount: workers,
+          threadsPerWorker: 1,
+          multiThread: false,
+          hashMB: ANALYSIS_CONFIG.engine.modes.fast.hashMB,
+          nodes: ANALYSIS_CONFIG.engine.modes.fast.nodes,
+          reason: null
+        };
+      }
+
+      const useLite = forceLite || lowMem;
+      if (useLite) {
+        return {
+          mode: 'precise',
+          engineVersion: 'stockfish-19',
+          name: isolated ? 'stockfish-19-lite' : 'stockfish-19-lite-single',
+          network: 'lite',
+          workerCount: 1,
+          threadsPerWorker: isolated ? requestedThreads : 1,
+          multiThread: isolated,
+          hashMB: ANALYSIS_CONFIG.engine.modes.precise.hashMB,
+          nodes: ANALYSIS_CONFIG.engine.modes.precise.nodes,
+          reason: forceLite
+            ? 'Tu equipo no pudo cargar la versión completa (~99 MB); se usa la versión Lite en modo Preciso.'
+            : 'Memoria limitada detectada; se usa la versión Lite en modo Preciso.'
+        };
+      }
+
+      if (!isolated) {
+        return {
+          mode: 'precise',
+          engineVersion: 'stockfish-19',
+          name: 'stockfish-19-single',
+          network: 'full',
+          workerCount: 1,
+          threadsPerWorker: 1,
+          multiThread: false,
+          hashMB: ANALYSIS_CONFIG.engine.modes.precise.hashMB,
+          nodes: ANALYSIS_CONFIG.engine.modes.precise.nodes,
+          reason: 'Sin aislamiento de origen (COOP/COEP): usando Stockfish 19 completo monohilo.'
+        };
+      }
+
+      return {
+        mode: 'precise',
+        engineVersion: 'stockfish-19',
+        name: 'stockfish-19',
+        network: 'full',
+        workerCount: 1,
+        threadsPerWorker: requestedThreads,
+        multiThread: true,
+        hashMB: ANALYSIS_CONFIG.engine.modes.precise.hashMB,
+        nodes: ANALYSIS_CONFIG.engine.modes.precise.nodes,
+        reason: null
+      };
+    }
+
+    async function downloadAndCacheWasm(wasmUrl) {
+      $('progress-wrap').classList.add('show');
+      $('dl-progress-item').hidden = false;
+      $('dl-fill').style.width = '0%';
+      $('dl-pct').textContent = '0%';
+
+      if ('caches' in window) {
+        try {
+          const cache = await caches.open('stockfish-19-v1');
+          const cached = await cache.match(wasmUrl);
+          if (cached) {
+            $('dl-label').textContent = 'Motor Stockfish 19 cargado desde caché';
+            $('dl-fill').style.width = '100%';
+            $('dl-pct').textContent = '100%';
+            return;
+          }
+        } catch {}
+      }
+
+      const res = await fetch(wasmUrl);
+      if (!res.ok) throw new Error(`No se pudo descargar el motor (${res.status}).`);
+
+      const total = Number(res.headers.get('Content-Length')) || 0;
+      const reader = res.body?.getReader();
+      if (!reader) {
+        $('dl-fill').style.width = '100%';
+        $('dl-pct').textContent = '100%';
+        return;
+      }
+
+      const chunks = [];
+      let loaded = 0;
+      while (true) {
+        if (aborted) {
+          await reader.cancel();
+          throw new Error('Análisis cancelado por el usuario.');
+        }
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        loaded += value.byteLength;
+        if (total > 0) {
+          const pct = Math.min(100, Math.round((loaded / total) * 100));
+          const mbLoaded = (loaded / 1048576).toFixed(1);
+          const mbTotal = (total / 1048576).toFixed(1);
+          $('dl-label').textContent = `Descargando motor (${mbLoaded} / ${mbTotal} MB)…`;
+          $('dl-fill').style.width = `${pct}%`;
+          $('dl-pct').textContent = `${pct}%`;
+        }
+      }
+
+      if ('caches' in window) {
+        try {
+          const blob = new Blob(chunks, { type: 'application/wasm' });
+          const cache = await caches.open('stockfish-19-v1');
+          await cache.put(wasmUrl, new Response(blob, { headers: { 'Content-Type': 'application/wasm' } }));
+        } catch {}
+      }
+      $('dl-label').textContent = 'Motor Stockfish 19 listo y almacenado en caché';
+      $('dl-fill').style.width = '100%';
+      $('dl-pct').textContent = '100%';
+    }
+
+    function initWorker(cfg) {
+      return new Promise((resolve, reject) => {
+        const w = new Worker(`/engine/${cfg.name}.js`);
+        const timeout = setTimeout(() => {
+          w.terminate();
+          reject(new Error('Tiempo de espera agotado al iniciar Stockfish.'));
+        }, 25000);
+
+        let gotUciOk = false;
+        w.onerror = (err) => {
+          clearTimeout(timeout);
+          w.terminate();
+          reject(new Error(err?.message || 'Error en el Web Worker de Stockfish.'));
+        };
+        w.onmessage = ({ data }) => {
+          if (data === 'uciok') {
+            gotUciOk = true;
+            if (cfg.multiThread) {
+              w.postMessage(`setoption name Threads value ${cfg.threadsPerWorker}`);
+            }
+            w.postMessage(`setoption name Hash value ${cfg.hashMB}`);
+            w.postMessage('setoption name MultiPV value 1');
+            w.postMessage('isready');
+          } else if (data === 'readyok' && gotUciOk) {
+            clearTimeout(timeout);
+            resolve(w);
+          }
+        };
+        w.postMessage('uci');
+      });
+    }
+
+    function setWorkerMultiPV(w, multiPV) {
+      return new Promise((resolve, reject) => {
+        w.cancelSearch = () => reject(new Error('Análisis cancelado.'));
+        w.onerror = () => reject(new Error('Error al configurar Stockfish.'));
+        w.onmessage = ({ data }) => {
+          if (data === 'readyok') resolve();
+        };
+        w.postMessage(`setoption name MultiPV value ${multiPV}`);
+        w.postMessage('isready');
+      });
+    }
+
+    async function ensureEnginePool() {
+      const modeKey = modeSel.value;
+      const requestedThreads = Number(threadsSel.value) || 1;
+      if (
+        workerPool.length &&
+        activeEngineConfig &&
+        activeEngineConfig.mode === modeKey &&
+        ((modeKey === 'fast' && activeEngineConfig.workerCount === Math.min(8, requestedThreads)) ||
+          (modeKey === 'precise' && activeEngineConfig.threadsPerWorker === requestedThreads))
+      ) {
+        return { pool: workerPool, cfg: activeEngineConfig };
+      }
+
+      destroyWorkers();
+      let cfg = chooseEngineConfig(modeKey, requestedThreads, false);
+      try {
+        await downloadAndCacheWasm(`/engine/${cfg.name}.wasm`);
+        const created = workerPool;
+        for (let i = 0; i < cfg.workerCount; i++) {
+          if (aborted) throw new Error('Análisis cancelado por el usuario.');
+          const worker = await initWorker(cfg);
+          if (aborted) {
+            worker.terminate();
+            throw new Error('Análisis cancelado.');
+          }
+          created.push(worker);
+        }
+        workerPool = created;
+        activeEngineConfig = cfg;
+      } catch (err) {
+        destroyWorkers();
+        if (aborted) throw err;
+        if (cfg.mode === 'precise' && !cfg.name.includes('lite')) {
+          cfg = chooseEngineConfig(modeKey, requestedThreads, true);
+          await downloadAndCacheWasm(`/engine/${cfg.name}.wasm`);
+          workerPool = [await initWorker(cfg)];
+          activeEngineConfig = cfg;
+        } else {
+          throw err;
+        }
+      }
+
+      setBanner('engine-notice', 'warn', cfg.reason);
+      return { pool: workerPool, cfg: activeEngineConfig };
+    }
+
+    function evaluatePositionNodes(w, position, turn, nodes, multiPV) {
+      return new Promise((resolve, reject) => {
+        const read = createSearch(turn, multiPV);
+        w.cancelSearch = () => reject(new Error('Análisis cancelado.'));
+        w.onmessage = ({ data }) => {
+          try {
+            const result = read(data);
+            if (result) resolve(result);
+          } catch (error) {
+            reject(error);
+          }
+        };
+        w.onerror = (err) => reject(new Error(err?.message || 'Error al analizar posición.'));
+        w.postMessage(position);
+        w.postMessage(`go nodes ${nodes}`);
+      });
+    }
+
+    function formatEta(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) return 'calculando…';
+      const s = Math.ceil(seconds);
+      if (s < 60) return `${s} s`;
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${m}m ${rem}s`;
+    }
+
+    function renderSummary() {
+      const sides = ['w', 'b'].map((c) => analyzedMoves.filter((m) => m.color === c));
+      const accW = computeAccuracy(sides[0]);
+      const accB = computeAccuracy(sides[1]);
+      const resW = game.result === '1-0' ? 1 : game.result === '0-1' ? 0 : game.result === '1/2-1/2' ? 0.5 : null;
+      const resB = resW === null ? null : 1 - resW;
+      const estW = estimatePlayerRating(accW, game.whiteElo, game.blackElo, resW,
+        { isBot: game.isBot, opponentAccuracy: accB, moves: sides[0] });
+      const estB = estimatePlayerRating(accB, game.blackElo, game.whiteElo, resB,
+        { isBot: game.isBot, opponentAccuracy: accW, moves: sides[1] });
+
+      const fmtAcc = (v) => (v === null ? '-' : `${v.toFixed(1)}%`);
+      const fmtEst = (v) => (v === null ? '—' : `≈ ${v}`);
+
+      function countCell(n, color, tag) {
+        if (!n) return '<td class="zero">0</td>';
+        const text = 'Ver siguiente jugada de ' + (color === 'w' ? 'blancas' : 'negras') + ' · ' + tag;
+        return `<td><button class="jump" data-side="${color}" data-tag="${tag}"
+          title="${text}" aria-label="${text} (${n})">${n}</button></td>`;
+      }
+      const catRows = ANALYSIS_CONFIG.classification.categories
+        .map((cat) => {
+          const cW = sides[0].filter((m) => m.tag === cat).length;
+          const cB = sides[1].filter((m) => m.tag === cat).length;
+          return `<tr>
+            ${countCell(cW, 'w', cat)}
+            <th class="cat-col">${badge(cat)}</th>
+            ${countCell(cB, 'b', cat)}
+          </tr>`;
+        })
+        .join('');
+
+      const showRating = Boolean(ANALYSIS_CONFIG.eloEstimation.showInUi);
+      const ratingRow = showRating
+        ? `<tr class="rating">
+            <td><strong>${fmtEst(estW)}</strong></td>
+            <th scope="row" class="cat-col">Elo estimado</th>
+            <td><strong>${fmtEst(estB)}</strong></td>
+          </tr>`
+        : '';
+
+      const official = game.officialAccuracy;
+      const officialRow = official ? `<tr>
+          <td><strong>${official.white.toFixed(2)}%</strong></td>
+          <th class="cat-col">Chess.com · API</th>
+          <td><strong>${official.black.toFixed(2)}%</strong></td>
+      </tr>` : '';
+      $('accuracy-note').textContent = official
+          ? 'La API pública de Chess.com puede diferir de la revisión detallada. Stockfish calcula la precisión local y las categorías sin utilizar esos porcentajes.'
+        : 'Precisión estimada con Stockfish 19. Puede diferir de la revisión de Chess.com.';
+      if (game.isBot) $('accuracy-note').textContent += ' Ajuste para partidas contra bots.';
+      const bookWeightReduced = analyzedMoves.some(
+        m => m.accuracyWeight < 1 && (m.accuracyWeightReason === 'book' || m.accuracyWeightReason === 'both' || (!m.accuracyWeightReason && m.tag === 'Libro'))
+      );
+      const decidedWeightReduced = analyzedMoves.some(
+        m => m.accuracyWeight < 1 && (m.accuracyWeightReason === 'decided' || m.accuracyWeightReason === 'both')
+      );
+      if (bookWeightReduced) {
+        $('accuracy-note').textContent += ' En esta partida, las jugadas de libro tienen menos peso por las pérdidas importantes tras la apertura.';
+      }
+      if (decidedWeightReduced) {
+        $('accuracy-note').textContent += ' En posiciones ya decididas, las jugadas tienen menor peso en la precisión.';
+      }
+      if (analyzedMoves.some(m => m.forced)) {
+        $('accuracy-note').textContent += ' Las jugadas forzadas no cuentan para la precisión.';
+      }
+      if (showRating) {
+        $('accuracy-note').textContent += ' El Elo estima el rendimiento en esta partida según la precisión, el resultado y los Elo disponibles. Es orientativo y no modifica tu puntuación.';
+      }
+      $('summary-table').innerHTML = `
+        <thead>
+          <tr>
+            <th>${esc(game.white)}</th>
+            <th>${esc(game.result || 'vs')}</th>
+            <th>${esc(game.black)}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${officialRow}
+          <tr class="accuracy">
+            <td><strong>${fmtAcc(accW)}</strong></td>
+            <th class="cat-col">Precisión local</th>
+            <td><strong>${fmtAcc(accB)}</strong></td>
+          </tr>
+          ${ratingRow}
+          ${catRows}
+        </tbody>
+      `;
+    }
+
+    function renderPhases() {
+      const pW = evaluatePhases(analyzedMoves, 'w');
+      const pB = evaluatePhases(analyzedMoves, 'b');
+      const items = [
+        { key: 'apertura', title: 'Apertura' },
+        { key: 'tacticas', title: 'Tácticas' },
+        { key: 'estrategia', title: 'Estrategia' },
+        { key: 'final', title: 'Final' }
+      ];
+
+      const fmt = (p) => (p.accuracy === null ? 'Sin datos' : `${p.accuracy.toFixed(0)}% · ${p.label}`);
+      $('phases-grid').innerHTML = items
+        .map(
+          ({ key, title }) => `
+          <div class="phase-box">
+            <div class="phase-title">${title}</div>
+            <div class="phase-row"><span>Blancas</span><span>${fmt(pW[key])}</span></div>
+            <div class="phase-row"><span>Negras</span><span>${fmt(pB[key])}</span></div>
+          </div>`
+        )
+        .join('');
+    }
+
+    function badge(tag) {
+      return `<span class="badge"><b style="background:${TAG_COLORS[tag]}">${TAG_SYMBOLS[tag]}</b>${tag}</span>`;
+    }
+
+    function renderMovesList() {
+      const timed = analyzedMoves.some(m => m.elapsed != null);
+      const duration = game.duration ? 'Partida · ' + formatTime(game.duration) + ' · ' : '';
+      const note = timed ? 'Tiempo por jugada' : 'Sin tiempos por jugada';
+      $('time-note').textContent = duration + note;
+      let html = '';
+      analyzedMoves.forEach((m, i) => {
+        if (m.color === 'w' || !i) {
+          html += `<div class="move-num">${moveNumber(m)}.</div>`;
+          if (m.color === 'b') html += '<div></div>';
+        }
+        html += `<button class="move-btn" data-i="${i + 1}" aria-label="${esc(numberedMove(m))}, ${m.tag}${m.elapsed != null ? `, tiempo ${formatTime(m.elapsed)}` : ''}">
+          <span>${esc(m.san)}${m.elapsed != null ? `<small>${formatTime(m.elapsed)}</small>` : ''}</span>
+          <b title="${m.tag}" style="color:${TAG_COLORS[m.tag]}">${TAG_SYMBOLS[m.tag]}</b>
+        </button>`;
+      });
+      $('moves-list').innerHTML = html;
+    }
+
+    function renderEvalChart() {
+      const n = evals.length;
+      if (n < 2) return;
+      const W = 600;
+      const H = 110;
+      const pts = evals.map((e, i) => {
+        const x = (i / (n - 1)) * W;
+        const y = H - (e.win / 100) * H;
+        return [x, y];
+      });
+      const areaD = `M 0 ${H} ` + pts.map(([x, y]) => `L ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + ` L ${W} ${H} Z`;
+      const curX = ((cur / (n - 1)) * W).toFixed(1);
+
+      $('eval-chart').innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+          <rect width="${W}" height="${H}" fill="#10151c"/>
+          <path d="${areaD}" fill="#dbe5eb" opacity="0.88"/>
+          <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#666" stroke-dasharray="4 4" stroke-width="1"/>
+          <line x1="${curX}" y1="0" x2="${curX}" y2="${H}" stroke="#21c394" stroke-width="2.5"/>
+        </svg>
+      `;
+    }
+
+    function squareToCenter(sq) {
+      const file = 'abcdefgh'.indexOf(sq[0]);
+      const rank = Number(sq[1]) - 1;
+      const col = flipped ? 7 - file : file;
+      const row = flipped ? rank : 7 - rank;
+      return [col * 100 + 50, row * 100 + 50];
+    }
+
+    function notation(fen, move) {
+      if (!move) return '—';
+      try { return new Chess(fen).move(move).san; } catch { return move; }
+    }
+
+    function renderBoard() {
+      const fen = cur ? analyzedMoves[cur - 1].after : game.moves[0].before;
+      $('board').setAttribute('aria-label', 'Tablero con ' + (flipped ? 'negras' : 'blancas') + ' abajo. FEN ' + fen);
+      const boardPart = fen.split(' ')[0].replace(/\d/g, (d) => '.'.repeat(Number(d))).replace(/\//g, '');
+      const last = cur ? analyzedMoves[cur - 1] : null;
+      const cells = [];
+
+      for (let k = 0; k < 64; k++) {
+        const idx = flipped ? 63 - k : k;
+        const fileIdx = idx % 8;
+        const rankIdx = 7 - Math.floor(idx / 8);
+        const sq = 'abcdefgh'[fileIdx] + (rankIdx + 1);
+        const isDark = (fileIdx + rankIdx) % 2 === 0;
+        const isHl = last && (last.uci.slice(0, 2) === sq || last.uci.slice(2, 4) === sq);
+
+        const rowVis = Math.floor(k / 8);
+        const colVis = k % 8;
+        const rankLabel = colVis === 0 ? `<span class="coord-rank">${rankIdx + 1}</span>` : '';
+        const fileLabel = rowVis === 7 ? `<span class="coord-file">${'abcdefgh'[fileIdx]}</span>` : '';
+        const p = boardPart[idx];
+        const pieceHtml = p === '.' ? '' : renderPieceSvg(p);
+
+        cells.push(
+          `<div class="sq${isDark ? ' dark' : ''}${isHl ? ' hl' : ''}">${rankLabel}${fileLabel}${pieceHtml}</div>`
+        );
+      }
+      $('board').innerHTML = cells.join('');
+
+      // Flecha de la mejor jugada para la posición actual
+      const ev = evals[cur];
+      const arrowsG = $('arrows-g');
+      arrowsG.innerHTML = '';
+      if ($('arrow').checked && ev && ev.best && ev.best.length >= 4 && ev.best !== '(none)') {
+        const [x1, y1] = squareToCenter(ev.best.slice(0, 2));
+        const [x2, y2] = squareToCenter(ev.best.slice(2, 4));
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const ex = x2 - (dx / len) * 18;
+        const ey = y2 - (dy / len) * 18;
+        arrowsG.innerHTML = `<line x1="${x1}" y1="${y1}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="rgba(11, 159, 115, 0.88)" stroke-width="16" stroke-linecap="round" marker-end="url(#arrowhead-best)" />`;
+      }
+
+      // Barra de evaluación
+      const whiteWin = ev ? ev.win : 50;
+      $('eval-bar-white').style.height = `${whiteWin.toFixed(1)}%`;
+      const barText = $('eval-bar-text');
+      barText.textContent = `${whiteWin.toFixed(0)}%`;
+      $('eval-bar-white').style.top = flipped ? '0' : 'auto';
+      barText.style.bottom = (whiteWin >= 50) !== flipped ? '4px' : 'auto';
+      barText.style.top = (whiteWin >= 50) !== flipped ? 'auto' : '4px';
+      barText.style.color = whiteWin >= 50 ? '#111' : '#eee';
+
+      const strip = (color, player, elo) => `<i class="${color}"></i>${esc(player)} <span class="player-elo">${esc(elo || '—')}</span>`;
+      const wStrip = strip('white', game.white, game.whiteElo);
+      const bStrip = strip('black', game.black, game.blackElo);
+      $('top-player').innerHTML = flipped ? wStrip : bStrip;
+      $('bottom-player').innerHTML = flipped ? bStrip : wStrip;
+
+      $('current-tag').innerHTML = last ? `<strong>${esc(numberedMove(last))}</strong> ${badge(last.tag)}` : '';
+      // Comentario de la jugada actual
+      if (last) {
+        $('move-comment').innerHTML = `
+          <span class="sr-only">${esc(last.san)} · ${last.tag}</span>
+          ${last.elapsed != null || last.clock != null ? `<div class="clock-info">${[
+            last.elapsed != null && 'Tiempo de jugada ' + formatTime(last.elapsed),
+            last.clock != null && 'Reloj restante ' + formatTime(last.clock)
+          ].filter(Boolean).join(' · ')}</div>` : ''}
+          ${last.reason ? '<div>' + esc(last.reason) + '</div>' : ''}
+          <div style="color:var(--muted);font-size:0.86rem">
+            Mejor: <strong>${esc(notation(last.before, last.best))}</strong> · Evaluación de blancas: ${whiteWin.toFixed(1)}%
+          </div>
+          <div style="color:var(--muted);font-size:0.86rem">
+            ${last.forced ? 'Única jugada legal. Se excluye de la precisión.'
+              : `Precisión de la jugada: ${last.acc.toFixed(1)}% · Pérdida: ${last.loss.toFixed(1)} puntos`}
+          </div>
+        `;
+      } else {
+        $('move-comment').innerHTML = `<div>Posición inicial.</div><div style="color:var(--muted);font-size:0.86rem">Mejor sugerida: <strong>${esc(notation(fen, ev?.best))}</strong></div>`;
+      }
+
+      $('counter').textContent = last ? moveNumber(last) + ' / ' + moveNumber(analyzedMoves.at(-1)) : 'Inicio';
+      $('counter').title = last ? numberedMove(last) + ' · Media jugada ' + cur + ' de ' + analyzedMoves.length : 'Posición inicial';
+      $('first').disabled = $('prev').disabled = cur === 0;
+      $('last').disabled = $('next').disabled = cur === analyzedMoves.length;
+      const list = $('moves-list');
+      if (cur === 0) list.scrollTop = 0;
+      document.querySelectorAll('.move-btn').forEach((btn) => {
+        const isSel = Number(btn.dataset.i) === cur;
+        btn.classList.toggle('sel', isSel);
+        btn.setAttribute('aria-pressed', String(isSel));
+        if (isSel && !list.hidden && (btn.offsetTop < list.scrollTop ||
+            btn.offsetTop + btn.offsetHeight > list.scrollTop + list.clientHeight)) {
+          list.scrollTop = btn.offsetTop - list.clientHeight / 2;
+        }
+      });
+
+      renderEvalChart();
+    }
+
+    function showMove(index) {
+      if (!game) return;
+      cur = Math.max(0, Math.min(index, analyzedMoves.length));
+      renderBoard();
+    }
+
+    async function runEvalPass({ indices, fens, positions, pool, cfg, multiPV, bypassCache, onDone }) {
+      const results = new Map();
+      const pending = [];
+      const cacheMeta = normalizeEvalCacheMeta(cfg.name, cfg.nodes, multiPV, cfg);
+
+      for (const idx of indices) {
+        if (aborted) throw new Error('Análisis cancelado por el usuario.');
+        const key = makeEvalCacheKey(positions[idx], cfg.name, cfg.nodes, multiPV, cacheMeta);
+        const cached = bypassCache ? null : await getCachedEval(key, cacheMeta);
+        if (cached) {
+          results.set(idx, cached);
+          onDone(true);
+        } else {
+          pending.push(idx);
+        }
+      }
+
+      if (!pending.length) return results;
+
+      await Promise.all(pool.map((w) => setWorkerMultiPV(w, multiPV)));
+      let cursor = 0;
+
+      await Promise.all(
+        pool.map(async (w) => {
+          while (!aborted) {
+            const pos = cursor++;
+            if (pos >= pending.length) break;
+            const idx = pending[pos];
+            const fen = fens[idx];
+            const res = await evaluatePositionNodes(w, positions[idx], fen.split(' ')[1], cfg.nodes, multiPV);
+            if (aborted) throw new Error('Análisis cancelado por el usuario.');
+            const key = makeEvalCacheKey(positions[idx], cfg.name, cfg.nodes, multiPV, cacheMeta);
+            await putCachedEval(key, res, cacheMeta);
+            results.set(idx, res);
+            onDone(false);
+          }
+        })
+      );
+
+      return results;
+    }
+
+    async function runAnalysis(fetchGameFn, initialFlip = false, link = null) {
+      aborted = false;
+      const bypassCache = Boolean($('bypass-cache').checked);
+      modeSel.disabled = threadsSel.disabled = $('bypass-cache').disabled = true;
+      const previous = { game, evals, analyzedMoves, flipped, cur };
+      $('go').hidden = $('example').disabled = $('toggle-pgn').disabled = true;
+      $('pgn-box').classList.remove('show');
+      $('toggle-pgn').setAttribute('aria-expanded', 'false');
+      $('an-fill').style.width = '0%';
+      $('an-label').textContent = 'Preparando posiciones…';
+      $('an-pct').textContent = '0%';
+      $('analyze-pgn').disabled = true;
+      $('cancel').hidden = false;
+      $('main').inert = true;
+      $('main').classList.add('loading');
+      setBanner('status-banner', null, '');
+
+      try {
+        setBanner('status-banner', 'info', 'Obteniendo partida…');
+        game = await fetchGameFn();
+
+        if (aborted) throw new Error('Análisis cancelado.');
+        const { pool, cfg } = await ensureEnginePool();
+        $('dl-progress-item').hidden = true;
+        if (aborted) throw new Error('Análisis cancelado por el usuario.');
+
+        const fens = [game.moves[0].before, ...game.moves.map((m) => m.after)];
+        const positions = positionCommands(game.moves);
+        evals = new Array(fens.length);
+        const terminal = terminalEval(game.moves.at(-1));
+        if (terminal) evals[game.moves.length] = terminal;
+
+        $('progress-wrap').classList.add('show');
+        $('an-progress-item').hidden = false;
+        for (const w of pool) w.postMessage('ucinewgame');
+
+        const tStart = performance.now();
+        let doneCount = 0;
+        let computedCount = 0;
+        let cachedCount = 0;
+        let totalWork = terminal ? game.moves.length : fens.length;
+
+        const updateProgress = (wasCached, labelPrefix) => {
+          doneCount += 1;
+          if (wasCached) cachedCount += 1;
+          else computedCount += 1;
+
+          const elapsedSec = (performance.now() - tStart) / 1000;
+          const remainingWork = Math.max(0, totalWork - doneCount);
+          const etaSec = computedCount > 0 ? (elapsedSec / computedCount) * remainingWork : NaN;
+          const pct = Math.min(100, Math.round((doneCount / totalWork) * 100));
+
+          $('an-label').textContent = `${labelPrefix} ${doneCount}/${totalWork} · Tiempo restante: ${formatEta(etaSec)}`;
+          $('an-fill').style.width = `${pct}%`;
+          $('an-pct').textContent = `${pct}%`;
+        };
+
+        // Pasada 1: todas las posiciones con MultiPV 1
+        setBanner('status-banner', 'info', 'Pasada 1/2: evaluando posiciones (MultiPV 1)…');
+        const pass1Indices = Array.from({ length: totalWork }, (_, i) => i);
+        const pass1Map = await runEvalPass({
+          indices: pass1Indices,
+          fens, positions,
+          pool,
+          cfg,
+          multiPV: 1,
+          bypassCache,
+          onDone: (wasCached) => updateProgress(wasCached, 'Pasada 1 (MultiPV 1):')
+        });
+        for (const [idx, res] of pass1Map.entries()) evals[idx] = res;
+
+        // Pasada 2: MultiPV 2 solo en mejores jugadas candidatas a "Genial"
+        const candidates = selectMultiPV2Candidates(game.moves, evals).filter(
+          (idx) => bypassCache || evals[idx].secondWin === null || evals[idx].secondWin === undefined
+        );
+        if (candidates.length) {
+          totalWork += candidates.length;
+          setBanner(
+            'status-banner',
+            'info',
+            `Pasada 2/2: verificando ${candidates.length} jugadas candidatas a Genial (MultiPV 2)…`
+          );
+          const pass2Map = await runEvalPass({
+            indices: candidates,
+            fens, positions,
+            pool,
+            cfg,
+            multiPV: 2,
+            bypassCache,
+            onDone: (wasCached) => updateProgress(wasCached, 'Pasada 2 (MultiPV 2):')
+          });
+          for (const [idx, res] of pass2Map) evals[idx] = withAlternative(evals[idx], res);
+        }
+
+        const totalSec = ((performance.now() - tStart) / 1000).toFixed(2);
+        analyzedMoves = analyzeGameMoves(game.moves, evals, game);
+        flipped = initialFlip;
+        renderSummary();
+        renderPhases();
+        renderMovesList();
+        $('main').classList.remove('preview');
+        const originLabel = bypassCache
+          ? `sin caché · ${computedCount} nuevas`
+          : cachedCount === 0
+            ? `${computedCount} nuevas`
+            : computedCount === 0
+              ? `${cachedCount} reutilizadas de caché`
+              : `${computedCount} nuevas · ${cachedCount} de caché`;
+        const timingEl = $('timing');
+        timingEl.textContent = `Análisis · ${totalSec} s · ${originLabel}`;
+        timingEl.dataset.engine = cfg.name;
+        timingEl.dataset.network = cfg.network;
+        timingEl.dataset.threadsPerWorker = String(cfg.threadsPerWorker);
+        timingEl.dataset.workers = String(cfg.workerCount);
+        timingEl.dataset.nodes = String(cfg.nodes);
+        timingEl.dataset.computed = String(computedCount);
+        timingEl.dataset.cached = String(cachedCount);
+        timingEl.dataset.bypassCache = String(bypassCache);
+        timingEl.dataset.profile = game.isBot ? 'bot' : 'live';
+        timingEl.title = `${cfg.name} (${cfg.network}) · ${cfg.workerCount} workers × ${cfg.threadsPerWorker} hilos · ${cfg.nodes.toLocaleString('es-ES')} nodos · perfil ${game.isBot ? 'bot' : 'en vivo'} · ${computedCount} nuevas · ${cachedCount} en caché · ${candidates.length} MultiPV 2`;
+        showMove(reviewPosition(link, analyzedMoves.length));
+        document.querySelector('.tabs button').click();
+        if ($('move-comment').getBoundingClientRect().bottom > innerHeight) {
+          $('main').scrollIntoView({ block: 'start' });
+        }
+        setBanner('status-banner', null, '');
+      } catch (err) {
+        ({ game, evals, analyzedMoves, flipped, cur } = previous);
+        destroyWorkers();
+        if (aborted) {
+          setBanner('status-banner', 'warn', 'Análisis cancelado.');
+        } else {
+          setBanner('status-banner', 'error', err.message || 'Ocurrió un error al analizar la partida.');
+          $('pgn-box').classList.add('show');
+          $('toggle-pgn').setAttribute('aria-expanded', 'true');
+        }
+      } finally {
+        modeSel.disabled = threadsSel.disabled = $('bypass-cache').disabled = false;
+        $('go').hidden = $('example').disabled = $('toggle-pgn').disabled = false;
+        $('main').inert = false;
+        $('main').classList.remove('loading');
+        $('progress-wrap').classList.remove('show');
+        $('dl-progress-item').hidden = $('an-progress-item').hidden = true;
+        $('analyze-pgn').disabled = false;
+        $('cancel').hidden = true;
+      }
+    }
+
+    $('go').onclick = () => {
+      const link = $('url').value.trim();
+      let flipParam = false;
+      try {
+        flipParam = new URL(link).searchParams.get('flip') === 'true';
+      } catch {}
+
+      runAnalysis(async () => {
+        const res = await fetch('/api/game?url=' + encodeURIComponent(link));
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo cargar la partida.');
+        return data;
+      }, flipParam, link);
+    };
+
+    $('analyze-pgn').onclick = () => analyzePgn($('pgn-input').value);
+    $('example').onclick = () => analyzePgn(`[White "Légal"]
+[Black "Saint-Brie"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 d6 4. Nc3 Bg4 5. Nxe5 Bxd1 6. Bxf7+ Ke7 7. Nd5# 1-0`);
+
+    function analyzePgn(pgn) {
+      runAnalysis(async () => {
+        const res = await fetch('/api/pgn', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pgn })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo leer el PGN.');
+        return data;
+      }, false);
+    };
+
+    $('cancel').onclick = () => {
+      aborted = true;
+      destroyWorkers();
+    };
+
+    $('toggle-pgn').onclick = () => {
+      const open = $('pgn-box').classList.toggle('show');
+      $('toggle-pgn').setAttribute('aria-expanded', String(open));
+      if (open) $('pgn-input').focus();
+    };
+
+    for (const tab of document.querySelectorAll('.tabs button')) {
+      tab.onclick = () => {
+        for (const button of document.querySelectorAll('.tabs button')) {
+          button.setAttribute('aria-pressed', String(tab === button));
+          $(button.getAttribute('aria-controls')).hidden = tab !== button;
+        }
+        $('time-note').hidden = $('moves-list').hidden;
+        if (!$('moves-list').hidden) renderBoard();
+      };
+    }
+    $('url').onkeydown = e => {
+      if (e.key === 'Enter' && !$('go').hidden) $('go').click();
+    };
+    game = { white: 'Blancas', black: 'Negras', moves: [{ before: DEFAULT_POSITION }] };
+    renderBoard();
+
+    $('summary-table').onclick = e => {
+      const jump = e.target.closest('.jump');
+      if (!jump) return;
+      const { side, tag } = jump.dataset;
+      const matches = analyzedMoves.filter(m => m.color === side && m.tag === tag);
+      const next = matches.find(m => m.ply >= cur) ?? matches[0];
+      if (next) showMove(next.ply + 1);
+      if (matchMedia('(max-width:780px)').matches) $('move-comment').scrollIntoView({ block: 'end' });
+    };
+
+    $('moves-list').onclick = (e) => {
+      const btn = e.target.closest('.move-btn');
+      if (btn && btn.dataset.i) {
+        showMove(Number(btn.dataset.i));
+        if (matchMedia('(max-width:780px)').matches) $('move-comment').scrollIntoView({ block: 'end' });
+      }
+    };
+
+    $('eval-chart').onclick = (e) => {
+      if (!evals.length) return;
+      const rect = $('eval-chart').getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      showMove(Math.round(ratio * (evals.length - 1)));
+    };
+
+    $('arrow').onchange = renderBoard;
+    $('first').onclick = () => showMove(0);
+    $('prev').onclick = () => showMove(cur - 1);
+    $('next').onclick = () => showMove(cur + 1);
+    $('last').onclick = () => showMove(analyzedMoves.length);
+    $('flip').onclick = () => {
+      flipped = !flipped;
+      renderBoard();
+    };
+
+    document.addEventListener('keydown', (e) => {
+      if (!game || $('main').inert || $('main').classList.contains('preview') || e.ctrlKey || e.altKey || e.metaKey) return;
+      const tag = document.activeElement?.tagName;
+      if ((tag === 'INPUT' && document.activeElement.type !== 'checkbox') || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === 'ArrowLeft') { e.preventDefault(); showMove(cur - 1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); showMove(cur + 1); }
+      else if (e.key === 'Home' || e.key === 'ArrowUp') { e.preventDefault(); showMove(0); }
+      else if (e.key === 'End' || e.key === 'ArrowDown') { e.preventDefault(); showMove(analyzedMoves.length); }
+      else if (e.key.toLowerCase() === 'f') { e.preventDefault(); flipped = !flipped; renderBoard(); }
+    });
+  </script>
+</body>
+</html>
+
